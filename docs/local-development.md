@@ -163,6 +163,7 @@ A browser UI on another origin needs three things from the gateway:
 |---|---|---|
 | `BACKENDS` | comma-separated backend names | `mock` |
 | `BACKEND_<NAME>_KIND` | `mock`, `vllm` | the name |
+| `BACKEND_<NAME>_MOCK_TOKEN_DELAY` | per-token delay of a `mock` backend (`0` disables) | `20ms` |
 | `BACKEND_<NAME>_URL` | engine base URL (required for `vllm`) | - |
 | `BACKEND_<NAME>_MODEL` | model sent upstream; overrides the request's | request's |
 | `BACKEND_<NAME>_TIMEOUT` | per-request timeout (covers a whole stream) | `60s` |
