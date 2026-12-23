@@ -1,0 +1,148 @@
+# InferMesh public demo stack for a single small VM (for example Oracle Cloud Always Free).
+#
+#   cd deploy/vm && cp .env.example .env     # set SITE_ADDRESS and the Vercel origin
+#   docker compose up -d --build             # gateway (two MOCK backends) + Caddy (HTTPS)
+#   docker compose --profile observability up -d   # adds Kafka, consumer, Prometheus, Grafana
+#
+# This runs the MOCK backend: no model, no GPU. Replies are canned and latencies are configured
+# delays, so nothing here says anything about real inference performance.
+#
+# Only Caddy publishes ports to the internet (80/443). Everything else binds to 127.0.0.1 or stays on
+# the internal network. Caddy forwards /v1/*, /healthz and /readyz only, so /metrics is not public.
+
+name: infermesh-demo
+
+services:
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        VERSION: ${INFERMESH_VERSION:-demo}
+        CMD: gateway
+    image: infermesh-gateway:${INFERMESH_VERSION:-demo}
+    environment:
+      LISTEN_ADDR: ":8080"
+      # Two mock backends with different speeds, so routing, pinning and per-backend latency are visible.
+      BACKENDS: mock-a,mock-b
+      BACKEND_MOCK_A_KIND: mock
+      BACKEND_MOCK_A_MOCK_TOKEN_DELAY: ${MOCK_A_TOKEN_DELAY:-20ms}
+      BACKEND_MOCK_A_MAX_CONCURRENT: ${MOCK_MAX_CONCURRENT:-8}
+      BACKEND_MOCK_B_KIND: mock
+      BACKEND_MOCK_B_MOCK_TOKEN_DELAY: ${MOCK_B_TOKEN_DELAY:-60ms}
+      BACKEND_MOCK_B_MAX_CONCURRENT: ${MOCK_MAX_CONCURRENT:-8}
+      ROUTING_POLICY: ${ROUTING_POLICY:-least_outstanding}
+      # Small bounds so a public URL cannot be used to pile up work: excess is shed with 429.
+      MAX_QUEUE: ${MAX_QUEUE:-32}
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-30s}
+      # The browser origin(s) of the UI. CORS needs full origins, the WebSocket check needs host patterns.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-}
+      ALLOW_BACKEND_PIN: ${ALLOW_BACKEND_PIN:-true}
+      # Empty disables Kafka events. Set to kafka:9092 when running the observability profile.
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+    mem_limit: 256m
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env, for example gw.203-0-113-10.sslip.io}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 128m
+
+  # --- optional: observability (needs roughly 2 GB of free RAM; skip it on a 1 GB VM) ---
+
+  kafka:
+    profiles: ["observability"]
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_RETENTION_HOURS: 6
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  telemetry-consumer:
+    profiles: ["observability"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        VERSION: ${INFERMESH_VERSION:-demo}
+        CMD: telemetry-consumer
+    image: infermesh-telemetry-consumer:${INFERMESH_VERSION:-demo}
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      METRICS_ADDR: ":9100"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
+  # Grafana is bound to the VM's loopback. Reach it with an SSH tunnel, never over the public internet:
+  #   ssh -L 3000:127.0.0.1:3000 <user>@<vm>     then open http://localhost:3000
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:12.1.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../helm/infermesh/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:
+  kafka-data:
+  prometheus-data:
+  grafana-data:
