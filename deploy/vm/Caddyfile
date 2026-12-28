@@ -1,0 +1,24 @@
+# Caddy terminates HTTPS (automatic Let's Encrypt certificate) and forwards the public API to the gateway.
+# SITE_ADDRESS is a hostname that resolves to this VM (for example gw.203-0-113-10.sslip.io), or ":80"
+# for plain HTTP in local tests.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Only the public API is reachable. /metrics and anything else gets a 404.
+	@api path /v1/* /healthz /readyz
+	handle @api {
+		# flush_interval -1: do not buffer, so SSE tokens reach the browser as they are produced.
+		# WebSocket upgrades (/v1/chat/stream) are proxied transparently.
+		reverse_proxy gateway:8080 {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond "not found" 404
+	}
+
+	# Cap request bodies so a public URL cannot be used to push large payloads.
+	request_body {
+		max_size 64KB
+	}
+}

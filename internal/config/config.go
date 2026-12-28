@@ -35,6 +35,8 @@ type Backend struct {
 	// Default: true for vllm, false for triton (not documented for its
 	// TensorRT-LLM path; enable only after confirming your Triton accepts it).
 	StreamUsage bool
+	// MockTokenDelay is the per-token delay of a mock backend (ignored for other kinds).
+	MockTokenDelay time.Duration
 }
 
 type Config struct {
@@ -74,6 +76,7 @@ func Load() (Config, error) { return LoadFrom(os.Getenv) }
 //	ALLOW_BACKEND_PIN     true|false: let clients pin a request to one backend, default true
 //	BACKENDS              comma list of names, default "mock"
 //	BACKEND_<NAME>_KIND   mock|vllm|triton (default: the name itself)
+//	BACKEND_<NAME>_MOCK_TOKEN_DELAY  mock only: delay per token, default 20ms (0 = none)
 //	BACKEND_<NAME>_URL / _MODEL / _TIMEOUT / _WEIGHT / _MAX_CONCURRENT / _STREAM_USAGE
 func LoadFrom(get func(string) string) (Config, error) {
 	c := Config{
@@ -150,6 +153,12 @@ func LoadFrom(get func(string) string) (Config, error) {
 		if v := get(p + "TIMEOUT"); v != "" {
 			if b.Timeout, err = time.ParseDuration(v); err != nil {
 				return c, fmt.Errorf("%sTIMEOUT: %w", p, err)
+			}
+		}
+		b.MockTokenDelay = 20 * time.Millisecond
+		if v := get(p + "MOCK_TOKEN_DELAY"); v != "" {
+			if b.MockTokenDelay, err = time.ParseDuration(v); err != nil || b.MockTokenDelay < 0 {
+				return c, fmt.Errorf("%sMOCK_TOKEN_DELAY: must be a non-negative duration", p)
 			}
 		}
 		b.StreamUsage = b.Kind != "triton"

@@ -88,6 +88,7 @@ intermittent multi-second request stalls were seen on the benchmark laptop and a
 | [Benchmarking](docs/benchmarking.md) | `inferbench`, scenarios, comparing backends |
 | [Performance](docs/performance.md) | Measured results and the problems found, with all caveats |
 | [Kubernetes](docs/kubernetes.md) | Helm chart, autoscaling signals, what was verified |
+| [Public demo deployment](docs/deployment.md) | Gateway on a small VM with HTTPS, UI on Vercel, mock backends: what was verified and what was not |
 | [GPU deployment](docs/gpu-deployment.md) | vLLM and Triton + TensorRT-LLM: what needs a GPU, how to run and compare them |
 
 ## Repository layout
@@ -96,7 +97,7 @@ intermittent multi-second request stalls were seen on the benchmark laptop and a
 cmd/            gateway, telemetry-consumer, inferbench, tritonrepo-check
 frontend/       web UI (React + Vite), unit tests, optional browser e2e
 internal/       gateway, router, backend, config, metrics, telemetry, events, consumer, bench, tritonrepo, health
-deploy/         docker/ (Dockerfile), helm/infermesh/, triton/ (image for Triton + TensorRT-LLM), grafana/, prometheus/
+deploy/         docker/ (Dockerfile), vm/ (public demo: Caddy + gateway), helm/infermesh/, triton/ (image for Triton + TensorRT-LLM), grafana/, prometheus/
 benchmarks/     datasets/, scenarios/, run_local.sh, tools/, recorded/ (raw results)
 docs/
 docker-compose.yml  Makefile

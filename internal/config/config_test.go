@@ -124,6 +124,25 @@ func TestStreamUsageDefaultsByKind(t *testing.T) {
 	}
 }
 
+func TestMockTokenDelay(t *testing.T) {
+	c, err := LoadFrom(env(map[string]string{
+		"BACKENDS":                        "mock-a,mock-b",
+		"BACKEND_MOCK_A_KIND":             "mock",
+		"BACKEND_MOCK_B_KIND":             "mock",
+		"BACKEND_MOCK_B_MOCK_TOKEN_DELAY": "80ms",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Backends[0].MockTokenDelay != 20*time.Millisecond || c.Backends[1].MockTokenDelay != 80*time.Millisecond {
+		t.Fatalf("delays = %v, %v", c.Backends[0].MockTokenDelay, c.Backends[1].MockTokenDelay)
+	}
+	z, err := LoadFrom(env(map[string]string{"BACKENDS": "mock", "BACKEND_MOCK_MOCK_TOKEN_DELAY": "0"}))
+	if err != nil || z.Backends[0].MockTokenDelay != 0 {
+		t.Fatalf("0 delay not honoured: %+v %v", z.Backends, err)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	cases := map[string]map[string]string{
 		"missing url":     {"BACKENDS": "vllm"},
@@ -136,6 +155,8 @@ func TestErrors(t *testing.T) {
 		"bad queue":       {"MAX_QUEUE": "x"},
 		"bad req timeout": {"REQUEST_TIMEOUT": "0s"},
 		"bad shutdown":    {"SHUTDOWN_TIMEOUT": "x"},
+		"bad mock delay":  {"BACKENDS": "mock", "BACKEND_MOCK_MOCK_TOKEN_DELAY": "-5ms"},
+		"junk mock delay": {"BACKENDS": "mock", "BACKEND_MOCK_MOCK_TOKEN_DELAY": "fast"},
 	}
 	for name, m := range cases {
 		if _, err := LoadFrom(env(m)); err == nil {
