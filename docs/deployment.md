@@ -37,7 +37,7 @@ current free-tier limits yourself, they change. The images are multi-arch, and t
 
 ```bash
 # on the VM, with Docker and the compose plugin installed
-git clone https://github.com/rathodpratham15/infermesh && cd infermesh/deploy/vm     # private repo: use a deploy key or token
+git clone https://github.com/rathodpratham15/infermesh && cd infermesh/deploy/vm     # the repo is public, no credentials needed
 cp env.example .env && $EDITOR .env      # SITE_ADDRESS, CORS_ALLOWED_ORIGINS, WS_ALLOWED_ORIGINS
 docker compose up -d --build              # gateway + Caddy
 docker compose --profile observability up -d     # optional: also set KAFKA_BROKERS=kafka:9092 in .env first
