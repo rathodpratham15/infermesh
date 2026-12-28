@@ -1,6 +1,6 @@
 # InferMesh public demo stack for a single small VM (for example Oracle Cloud Always Free).
 #
-#   cd deploy/vm && cp .env.example .env     # set SITE_ADDRESS and the Vercel origin
+#   cd deploy/vm && cp env.example .env     # set SITE_ADDRESS and the Vercel origin
 #   docker compose up -d --build             # gateway (two MOCK backends) + Caddy (HTTPS)
 #   docker compose --profile observability up -d   # adds Kafka, consumer, Prometheus, Grafana
 #
