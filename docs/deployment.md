@@ -20,12 +20,19 @@ request log working against the real gateway.
 | `deploy/vm` stack on a laptop with Docker (linux/arm64 images, Caddy over plain HTTP) | Run. `deploy/vm/smoke.sh` passes; SSE tokens arrive incrementally through Caddy; WebSocket works; `/metrics` and other paths are 404; bodies over 64 KB get 413 |
 | `--profile observability` (Kafka, consumer, Prometheus, Grafana) | Run. Prometheus scrapes gateway and consumer, the consumer counted the events, Grafana answers on loopback only |
 | Production UI build against that stack from a different origin (direct calls with CORS, no Vite proxy) | Run in Chromium: SSE, WebSocket and non-streaming each returned a reply, 0 console errors |
-| Automatic HTTPS certificate, the cloud firewall, a real VM, the Vercel deployment | **Not run.** These need your accounts; the steps below are the plan, not a recording |
+| A real VM: Oracle Cloud Always Free `VM.Standard.E2.1.Micro` (1 GB RAM, x86/amd64, Ubuntu 24.04, US East), base stack (gateway + Caddy) with 2 GB swap added | Run. The gateway image built on the VM in about 68 s, no out-of-memory kill; both containers came up, the gateway healthy |
+| Automatic HTTPS certificate (Let's Encrypt via Caddy, `<ip-with-dashes>.sslip.io` hostname), cloud security list (80/443) and the OS firewall rule ordering | Run. `smoke.sh` run from a laptop over the internet against the VM: all 8 checks pass |
+| UI on Vercel with a custom domain, calling the VM gateway cross-origin | Run. Headless Chromium against the live URL: no mock banner, `mock-a`/`mock-b` listed, SSE, WebSocket and non-streaming each returned a reply, 0 console errors, only the UI and gateway hosts contacted |
+| The 2 OCPU / 12 GB ARM (Ampere A1) shape | **Not obtained.** "Out of host capacity" in all three availability domains, also at 1 OCPU / 6 GB, so the `E2.1.Micro` was used. The ARM path was only exercised on a laptop (arm64 images) |
+| `--profile observability` on the VM | **Not run there.** Skipped because the VM has 1 GB of RAM. It was run on a laptop (row above) |
+| Behaviour under sustained load or abuse on the public VM | **Not tested.** Limits (queue, timeouts, body cap) are configured and were exercised functionally, not load-tested |
 
 ## 1. The VM
 
 Anything that runs Docker works. A free option is Oracle Cloud Always Free (an Ampere ARM VM); check the provider's
-current free-tier limits yourself, they change. The images are multi-arch, and the stack was run on arm64 locally.
+current free-tier limits yourself, they change. The images are multi-arch: the stack was run on arm64 on a laptop and on amd64 on the
+`E2.1.Micro` (the ARM shape had no capacity when tried, so that exact combination was not run). On a 1 GB VM, add swap before
+building the image: `sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
 
 - **Size:** the base stack (gateway + Caddy) needs well under 512 MB. The `observability` profile adds Kafka, Prometheus and
   Grafana and needs roughly 2 GB free, so skip it on a 1 GB VM.
